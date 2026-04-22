@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gantt Chart Builder</title>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --font: 'Lato', sans-serif;
+    --bg: #F8F7F4;
+    --surface: #FFFFFF;
+    --surface2: #F2F0EC;
+    --border: rgba(0,0,0,0.08);
+    --border2: rgba(0,0,0,0.13);
+    --text: #1A1916;
+    --text2: #6B6860;
+    --text3: #A8A59E;
+    --row-h: 38px;
+    --header-h: 36px;
+    --toolbar-h: 48px;
+    --left-w: 280px;
+    /* Category colors */
+    --c-finance-bg: #EAF3DE; --c-finance-text: #3B6D11; --c-finance-bar: #8DC63F; --c-finance-dark: #5A9016;
+    --c-internal-bg: #E6F1FB; --c-internal-text: #185FA5; --c-internal-bar: #5BA3E8; --c-internal-dark: #2070C0;
+    --c-external-bg: #EEEDFE; --c-external-text: #534AB7; --c-external-bar: #A49FE8; --c-external-dark: #6960CC;
+    --c-marketing-bg: #FEF3E2; --c-marketing-text: #9B5E0A; --c-marketing-bar: #F5A623; --c-marketing-dark: #C87A10;
+    --c-operations-bg: #FAECE7; --c-operations-text: #993C1D; --c-operations-bar: #EE7A50; --c-operations-dark: #C05030;
+    --c-hr-bg: #F0EAFE; --c-hr-text: #6230B0; --c-hr-bar: #B088E8; --c-hr-dark: #8050C8;
+  }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); font-family: var(--font); }
+  #app { display: flex; flex-direction: column; height: 100vh; background: var(--bg); }
+
+  /* ── TOOLBAR ── */
+  #toolbar {
+    height: var(--toolbar-h); flex-shrink: 0;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 6px; padding: 0 14px;
+    overflow-x: auto;
+  }
+  #toolbar::-webkit-scrollbar { display: none; }
+  .tb-group { display: flex; align-items: center; gap: 4px; }
+  .tb-sep { width: 1px; height: 22px; background: var(--border2); margin: 0 6px; flex-shrink: 0; }
+  .tb-label { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text3); white-space: nowrap; }
+  .tb-btn {
+    font-family: var(--font); font-size: 12px; font-weight: 400;
+    padding: 5px 10px; border-radius: 6px;
+    border: 1px solid var(--border2); background: transparent;
+    color: var(--text2); cursor: pointer; white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .tb-btn:hover { background: var(--surface2); color: var(--text); border-color: var(--border2); }
+  .tb-btn.active { background: #534AB7; color: #fff; border-color: #534AB7; }
+  .tb-btn.active:hover { background: #4540A0; }
+  .mode-toggle {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text2);
+    background: var(--surface2); border-radius: 8px; padding: 4px 10px;
+    border: 1px solid var(--border);
+    cursor: pointer; user-select: none;
+  }
+  .mode-toggle .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text3); transition: background 0.2s;
+  }
+  .mode-toggle.free-on .dot { background: #F5A623; }
+  .mode-toggle.free-on { color: var(--text); }
+  #zoom-label { font-size: 12px; color: var(--text2); min-width: 38px; text-align: center; }
+  .date-input {
+    font-family: var(--font); font-size: 11px;
+    padding: 5px 8px; border-radius: 6px;
+    border: 1px solid var(--border2); background: var(--surface);
+    color: var(--text2); cursor: pointer;
+  }
+  .date-input:hover { background: var(--surface2); }
+  #date-range-group { display: none; }
+  #date-range-group.visible { display: flex; }
+
+  /* ── MAIN ── */
+  #main { display: flex; flex: 1; overflow: hidden; }
+
+  /* ── LEFT PANEL ── */
+  #left-panel {
+    width: var(--left-w); flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  #left-top {
+    height: var(--header-h); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  #left-top span { font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text3); }
+  #left-top button {
+    font-family: var(--font); font-size: 11px; padding: 3px 9px;
+    border-radius: 5px; border: 1px solid var(--border2);
+    background: var(--surface); color: var(--text2); cursor: pointer;
+  }
+  #left-top button:hover { background: var(--surface2); }
+  #task-list { flex: 1; overflow-y: auto; overflow-x: hidden; }
+  #task-list::-webkit-scrollbar { width: 4px; }
+  #task-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* Tree rows */
+  .tree-row {
+    display: flex; align-items: center;
+    min-height: var(--row-h); padding-right: 6px;
+    border-bottom: 1px solid var(--border);
+    cursor: default; transition: background 0.1s;
+    position: relative;
+  }
+  .tree-row:hover { background: var(--surface2); }
+  .tree-row.highlighted { background: rgba(83,74,183,0.06); }
+  .tree-row.category-row { background: var(--surface2); }
+  .tree-row.category-row:hover { background: #ECEAE6; }
+  .row-indent { flex-shrink: 0; }
+  .toggle-btn {
+    width: 18px; height: 18px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; border-radius: 4px; font-size: 10px;
+    color: var(--text3); transition: all 0.15s; user-select: none;
+    background: none; border: none;
+  }
+  .toggle-btn:hover { background: var(--border); color: var(--text); }
+  .toggle-btn.collapsed { transform: rotate(-90deg); }
+  .toggle-placeholder { width: 18px; flex-shrink: 0; }
+  .row-icon { font-size: 12px; flex-shrink: 0; margin-right: 4px; opacity: 0.6; }
+  .row-name-input {
+    flex: 1; min-width: 0;
+    font-family: var(--font); font-size: 13px;
+    border: none; background: transparent; outline: none;
+    color: var(--text); padding: 2px 0;
+  }
+  .row-name-input.category-name {
+    font-weight: 700; font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-right: 6px; }
+  .row-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+  .tree-row:hover .row-actions { opacity: 1; }
+  .row-action-btn {
+    width: 20px; height: 20px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; cursor: pointer; color: var(--text3);
+    border: none; background: transparent;
+  }
+  .row-action-btn:hover { background: var(--border); color: var(--text); }
+
+  /* ── RIGHT PANEL ── */
+  #right-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+  #tl-header-wrap { height: var(--header-h); flex-shrink: 0; overflow: hidden; background: var(--surface2); border-bottom: 1px solid var(--border); }
+  #tl-header { display: flex; height: 100%; white-space: nowrap; }
+  .tl-col-header {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
+    color: var(--text2); border-right: 1px solid var(--border);
+  }
+  #tl-body { flex: 1; overflow: auto; position: relative; cursor: crosshair; }
+  #tl-body::-webkit-scrollbar { height: 6px; width: 6px; }
+  #tl-body::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  #tl-canvas { position: relative; }
+
+  /* Grid lines */
+  .grid-v { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); pointer-events: none; z-index: 0; }
+  .grid-h { position: absolute; left: 0; right: 0; height: 1px; background: var(--border); pointer-events: none; z-index: 0; }
+  .row-highlight { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; transition: opacity 0.1s; }
+
+  /* Gantt bars */
+  .g-bar {
+    position: absolute; border-radius: 6px;
+    cursor: grab; z-index: 5;
+    display: flex; align-items: center;
+    font-size: 11px; font-weight: 700;
+    padding: 0 10px;
+    user-select: none;
+    transition: opacity 0.1s, box-shadow 0.15s;
+    overflow: hidden; white-space: nowrap;
+    will-change: left, width;
+  }
+  .g-bar:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+  .g-bar.is-dragging { cursor: grabbing; opacity: 0.88; box-shadow: 0 4px 16px rgba(0,0,0,0.18); z-index: 20; }
+  .g-bar .bar-label { overflow: hidden; text-overflow: ellipsis; pointer-events: none; flex: 1; }
+  .bar-handle { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; z-index: 2; }
+  .bar-handle.left { left: 0; }
+  .bar-handle.right { right: 0; }
+
+  .no-bar-hint { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 10px; color: var(--text3); pointer-events: none; }
+
+  /* Category add task inline */
+  .add-task-inline {
+    font-family: var(--font); font-size: 12px; color: var(--text3);
+    padding: 4px 0; cursor: pointer; transition: color 0.15s;
+    border: none; background: transparent; text-align: left;
+  }
+  .add-task-inline:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <div class="tb-group">
+      <span class="tb-label">Scale</span>
+      <button class="tb-btn active" data-scale="day">Day</button>
+      <button class="tb-btn" data-scale="week">Week</button>
+      <button class="tb-btn" data-scale="month">Month</button>
+      <button class="tb-btn" data-scale="quarter">Quarter</button>
+      <button class="tb-btn" data-scale="semester">Semester</button>
+      <button class="tb-btn" data-scale="year">Year</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Zoom</span>
+      <button class="tb-btn" id="btn-zoom-out">−</button>
+      <span id="zoom-label">100%</span>
+      <button class="tb-btn" id="btn-zoom-in">+</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Snap</span>
+      <div class="mode-toggle" id="mode-toggle" title="Hold ALT for free mode">
+        <div class="dot"></div>
+        <span id="mode-label">Soft Snap</span>
+      </div>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Date Format</span>
+      <div class="mode-toggle" id="date-format-toggle" title="Toggle between full and abbreviated dates">
+        <div class="dot"></div>
+        <span id="date-format-label">Full Names</span>
+      </div>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <span class="tb-label">Date Range</span>
+      <div class="mode-toggle" id="date-range-toggle" title="Enable/Disable custom date range">
+        <div class="dot"></div>
+        <span id="date-range-label">No Date</span>
+      </div>
+    </div>
+    <div class="tb-sep"></div>
+    <div id="date-range-group" class="tb-group">
+      <input type="date" id="start-date-input" class="date-input" title="Start date">
+      <input type="date" id="end-date-input" class="date-input" title="End date">
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-group">
+      <button class="tb-btn" id="btn-export-png">↓ PNG</button>
+      <button class="tb-btn" id="btn-export-pdf">↓ PDF</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="left-panel">
+      <div id="left-top">
+        <span>Structure</span>
+        <button id="btn-add-category">+ Category</button>
+      </div>
+      <div id="task-list"></div>
+    </div>
+    <div id="right-panel">
+      <div id="tl-header-wrap"><div id="tl-header"></div></div>
+      <div id="tl-body">
+        <div id="tl-canvas"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── DATA ───────────────────────────────────────────────────────────────────
+const CAT_COLORS = {
+  Finance:    { bg:'#EAF3DE', text:'#3B6D11', bar:'#8DC63F', light:'#F0F8E8' },
+  Internal:   { bg:'#E6F1FB', text:'#185FA5', bar:'#5BA3E8', light:'#EEF6FD' },
+  External:   { bg:'#EEEDFE', text:'#534AB7', bar:'#A49FE8', light:'#F4F3FF' },
+  Marketing:  { bg:'#FEF3E2', text:'#9B5E0A', bar:'#F5A623', light:'#FFF8EE' },
+  Operations: { bg:'#FAECE7', text:'#993C1D', bar:'#EE7A50', light:'#FDF4F0' },
+  HR:         { bg:'#F0EAFE', text:'#6230B0', bar:'#B088E8', light:'#F7F3FF' },
+};
+
+let _id = 100;
+function uid() { return ++_id; }
+
+// Tree node: { id, type:'category'|'task', name, catKey, collapsed, children:[], level, px, pw }
+// px = pixel left offset, pw = pixel width (used in free mode)
+// col/span still used for snap mode
+let tree = [
+  {
+    id:uid(), type:'category', name:'Finance', catKey:'Finance', collapsed:false, children:[
+      { id:uid(), type:'task', name:'Budget Planning', catKey:'Finance', col:2, span:3, px:null, pw:null },
+      { id:uid(), type:'task', name:'Q2 Forecast', catKey:'Finance', col:6, span:2, px:null, pw:null },
+    ]
+  },
+  {
+    id:uid(), type:'category', name:'Internal', catKey:'Internal', collapsed:false, children:[
+      {
+        id:uid(), type:'category', name:'HR', catKey:'HR', collapsed:false, children:[
+          { id:uid(), type:'task', name:'Recruitment Drive', catKey:'HR', col:0, span:4, px:null, pw:null },
+          { id:uid(), type:'task', name:'Onboarding Program', catKey:'HR', col:5, span:3, px:null, pw:null },
+        ]
+      },
+      {
+        id:uid(), type:'category', name:'Operations', catKey:'Operations', collapsed:false, children:[
+          { id:uid(), type:'task', name:'System Rollout', catKey:'Operations', col:3, span:5, px:null, pw:null },
+          { id:uid(), type:'task', name:'Process Audit', catKey:'Operations', col:9, span:2, px:null, pw:null },
+        ]
+      }
+    ]
+  },
+  {
+    id:uid(), type:'category', name:'External', catKey:'External', collapsed:false, children:[
+      { id:uid(), type:'task', name:'Vendor Outreach', catKey:'External', col:1, span:4, px:null, pw:null },
+      { id:uid(), type:'task', name:'Partner Review', catKey:'External', col:7, span:3, px:null, pw:null },
+    ]
+  },
+  {
+    id:uid(), type:'category', name:'Marketing', catKey:'Marketing', collapsed:false, children:[
+      { id:uid(), type:'task', name:'Campaign Design', catKey:'Marketing', col:4, span:4, px:null, pw:null },
+      { id:uid(), type:'task', name:'Social Media Push', catKey:'Marketing', col:10, span:2, px:null, pw:null },
+    ]
+  },
+];
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let state = {
+  scale: 'day',
+  zoom: 1,
+  freeMode: false,
+  activeId: null,
+  abbreviateDates: false,
+  enableDateRange: false,
+  startDate: null,
+  endDate: null,
+};
+
+let altDown = false;
+window.addEventListener('keydown', e => { if (e.key === 'Alt') { altDown = true; updateModeUI(); } });
+window.addEventListener('keyup',   e => { if (e.key === 'Alt') { altDown = false; updateModeUI(); } });
+
+function isFree() { return state.freeMode || altDown; }
+
+// ─── SCALE CONFIG ────────────────────────────────────────────────────────────
+const SCALES = {
+  day: {
+    cols:60, unitDays:1, baseW:36,
+    fmtFull:  (d) => `${d.getDate()} ${d.toLocaleString('en',{month:'short'})}`,
+    fmtAbbr:  (d) => `D${d.getDate()}`,
+    get fmt() { return state.abbreviateDates ? this.fmtAbbr : this.fmtFull; }
+  },
+  week: {
+    cols:26, unitDays:7, baseW:72,
+    fmtFull:  (d) => `W${getISOWeek(d)} ${d.toLocaleString('en',{month:'short'})}`,
+    fmtAbbr:  (d) => `W${getISOWeek(d)}`,
+    get fmt() { return state.abbreviateDates ? this.fmtAbbr : this.fmtFull; }
+  },
+  month: {
+    cols:18, unitDays:30, baseW:90,
+    fmtFull:  (d) => `${d.toLocaleString('en',{month:'short'})} ${d.getFullYear()}`,
+    fmtAbbr:  (d) => `M${d.getMonth()+1}`,
+    get fmt() { return state.abbreviateDates ? this.fmtAbbr : this.fmtFull; }
+  },
+  quarter: {
+    cols:12, unitDays:91, baseW:110,
+    fmtFull:  (d) => `Q${Math.floor(d.getMonth()/3)+1} ${d.getFullYear()}`,
+    fmtAbbr:  (d) => `Q${Math.floor(d.getMonth()/3)+1}`,
+    get fmt() { return state.abbreviateDates ? this.fmtAbbr : this.fmtFull; }
+  },
+  semester: {
+    cols:6, unitDays:182, baseW:140,
+    fmtFull:  (d) => `H${Math.floor(d.getMonth()/6)+1} ${d.getFullYear()}`,
+    fmtAbbr:  (d) => `H${Math.floor(d.getMonth()/6)+1}`,
+    get fmt() { return state.abbreviateDates ? this.fmtAbbr : this.fmtFull; }
+  },
+  year: {
+    cols:5, unitDays:365, baseW:160,
+    fmtFull:  (d) => `${d.getFullYear()}`,
+    fmtAbbr:  (d) => `Y${d.getFullYear()}`,
+    get fmt() { return state.abbreviateDates ? this.fmtAbbr : this.fmtFull; }
+  },
+};
+
+function getISOWeek(d) {
+  const jan = new Date(d.getFullYear(),0,1);
+  return Math.ceil(((d-jan)/86400000 + jan.getDay()+1)/7);
+}
+
+function cellW() {
+  return Math.round(SCALES[state.scale].baseW * state.zoom);
+}
+
+function getVisibleCols() {
+  if (state.enableDateRange && state.startDate && state.endDate) {
+    const start = new Date(state.startDate);
+    const end = new Date(state.endDate);
+    let cols = 0;
+    
+    if (state.scale === 'month') {
+      cols = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+    } else if (state.scale === 'quarter') {
+      const startQ = start.getFullYear() * 4 + Math.floor(start.getMonth() / 3);
+      const endQ = end.getFullYear() * 4 + Math.floor(end.getMonth() / 3);
+      cols = endQ - startQ;
+    } else if (state.scale === 'semester') {
+      const startS = start.getFullYear() * 2 + Math.floor(start.getMonth() / 6);
+      const endS = end.getFullYear() * 2 + Math.floor(end.getMonth() / 6);
+      cols = endS - startS;
+    } else if (state.scale === 'year') {
+      cols = end.getFullYear() - start.getFullYear();
+    } else {
+      const s = SCALES[state.scale];
+      const diffDays = (end - start) / 86400000;
+      cols = Math.ceil(diffDays / s.unitDays);
+    }
+    
+    return Math.max(cols + 2, SCALES[state.scale].cols);
+  }
+  return SCALES[state.scale].cols;
+}
+
+function originDate() {
+  if (state.enableDateRange && state.startDate) {
+    const d = new Date(state.startDate);
+    d.setHours(0,0,0,0);
+    return d;
+  }
+  const d = new Date(); d.setDate(1); d.setHours(0,0,0,0);
+  // go back a bit
+  if (state.scale === 'day')      { d.setDate(d.getDate() - 5); }
+  else if (state.scale === 'week'){ d.setDate(d.getDate() - 14); }
+  else                            { d.setMonth(d.getMonth() - 1); }
+  return d;
+}
+
+function colToDate(col) {
+  const s = SCALES[state.scale];
+  const origin = originDate();
+  const d = new Date(origin.getFullYear(), origin.getMonth(), origin.getDate(), 0, 0, 0, 0);
+  
+  if (state.scale === 'month') {
+    d.setMonth(d.getMonth() + col);
+  } else if (state.scale === 'quarter') {
+    d.setMonth(d.getMonth() + col * 3);
+  } else if (state.scale === 'semester') {
+    d.setMonth(d.getMonth() + col * 6);
+  } else if (state.scale === 'year') {
+    d.setFullYear(d.getFullYear() + col);
+  } else {
+    // day and week use unitDays
+    d.setDate(d.getDate() + col * s.unitDays);
+  }
+  return d;
+}
+
+// ─── FLATTEN TREE (visible rows) ─────────────────────────────────────────────
+function flattenTree(nodes, level=0) {
+  let rows = [];
+  for (const n of nodes) {
+    rows.push({ ...n, level });
+    if (n.type === 'category' && !n.collapsed && n.children?.length) {
+      rows = rows.concat(flattenTree(n.children, level+1));
+    }
+  }
+  return rows;
+}
+
+// find node by id anywhere in tree
+function findNode(id, nodes=tree) {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    if (n.children) { const f = findNode(id, n.children); if (f) return f; }
+  }
+  return null;
+}
+
+function removeNode(id, nodes=tree) {
+  for (let i=0; i<nodes.length; i++) {
+    if (nodes[i].id === id) { nodes.splice(i,1); return true; }
+    if (nodes[i].children && removeNode(id, nodes[i].children)) return true;
+  }
+  return false;
+}
+
+// ─── RENDER LEFT PANEL ───────────────────────────────────────────────────────
+const taskList = document.getElementById('task-list');
+
+function renderLeft() {
+  const rows = flattenTree(tree);
+  taskList.innerHTML = '';
+  rows.forEach((row, idx) => {
+    const el = document.createElement('div');
+    el.className = 'tree-row' + (row.type==='category'?' category-row':'') + (state.activeId===row.id?' highlighted':'');
+    el.dataset.id = row.id;
+    el.style.minHeight = 'var(--row-h)';
+
+    // Indent
+    const indent = document.createElement('div');
+    indent.className = 'row-indent';
+    indent.style.width = (row.level * 18 + 6) + 'px';
+    el.appendChild(indent);
+
+    // Toggle for categories
+    if (row.type === 'category') {
+      const tog = document.createElement('button');
+      tog.className = 'toggle-btn' + (row.collapsed?' collapsed':'');
+      tog.textContent = '▾';
+      tog.addEventListener('click', e => { e.stopPropagation(); findNode(row.id).collapsed = !row.collapsed; render(); });
+      el.appendChild(tog);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'toggle-placeholder';
+      el.appendChild(ph);
+    }
+
+    // Color dot
+    const cc = CAT_COLORS[row.catKey] || CAT_COLORS['Internal'];
+    const dot = document.createElement('div');
+    dot.className = 'cat-dot';
+    dot.style.background = cc.bar;
+    el.appendChild(dot);
+
+    // Name input
+    const inp = document.createElement('input');
+    inp.className = 'row-name-input' + (row.type==='category'?' category-name':'');
+    inp.value = row.name;
+    inp.spellcheck = false;
+    inp.addEventListener('input', e => { findNode(row.id).name = e.target.value; syncRowHighlights(); });
+    inp.addEventListener('click', e => e.stopPropagation());
+    inp.addEventListener('focus', () => { state.activeId = row.id; syncRowHighlights(); });
+    el.appendChild(inp);
+
+    // Actions
+    const acts = document.createElement('div');
+    acts.className = 'row-actions';
+
+    if (row.type === 'category') {
+      const addBtn = document.createElement('button');
+      addBtn.className = 'row-action-btn'; addBtn.title = 'Add task'; addBtn.textContent = '+';
+      addBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        const node = findNode(row.id);
+        if (!node.children) node.children = [];
+        node.children.push({ id:uid(), type:'task', name:'New Task', catKey:row.catKey, col:0, span:3, px:null, pw:null });
+        render();
+      });
+      acts.appendChild(addBtn);
+    }
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'row-action-btn'; delBtn.title = 'Delete'; delBtn.textContent = '×';
+    delBtn.addEventListener('click', e => { e.stopPropagation(); removeNode(row.id); render(); });
+    acts.appendChild(delBtn);
+
+    el.appendChild(acts);
+    el.addEventListener('click', () => { state.activeId = row.id; syncRowHighlights(); });
+    taskList.appendChild(el);
+  });
+}
+
+// ─── RENDER TIMELINE HEADER ──────────────────────────────────────────────────
+const tlHeader = document.getElementById('tl-header');
+const tlHeaderWrap = document.getElementById('tl-header-wrap');
+const tlBody = document.getElementById('tl-body');
+const tlCanvas = document.getElementById('tl-canvas');
+
+function renderHeader() {
+  const s = SCALES[state.scale];
+  const cw = cellW();
+  const cols = getVisibleCols();
+  tlHeader.innerHTML = '';
+  tlHeader.style.width = (cw * cols) + 'px';
+  for (let i=0; i<cols; i++) {
+    const d = colToDate(i);
+    const cell = document.createElement('div');
+    cell.className = 'tl-col-header';
+    cell.style.width = cw + 'px';
+    cell.textContent = s.fmt(d);
+    tlHeader.appendChild(cell);
+  }
+}
+
+// ─── RENDER TIMELINE CANVAS ──────────────────────────────────────────────────
+function renderCanvas() {
+  const s = SCALES[state.scale];
+  const cw = cellW();
+  const rows = flattenTree(tree);
+  const cols = getVisibleCols();
+  const totalW = cw * cols;
+  const totalH = Math.max(rows.length * 38 + 20, 400);
+
+  tlCanvas.style.width = totalW + 'px';
+  tlCanvas.style.height = totalH + 'px';
+
+  // Clear non-persistent elements
+  tlCanvas.querySelectorAll('.grid-v,.grid-h,.row-highlight,.g-bar').forEach(e=>e.remove());
+
+  // Vertical grid lines
+  for (let i=0; i<=cols; i++) {
+    const line = document.createElement('div');
+    line.className = 'grid-v';
+    line.style.left = (i*cw) + 'px';
+    tlCanvas.appendChild(line);
+  }
+
+  // Horizontal grid lines + row highlights
+  rows.forEach((row, idx) => {
+    const gh = document.createElement('div');
+    gh.className = 'grid-h';
+    gh.style.top = ((idx+1)*38) + 'px';
+    tlCanvas.appendChild(gh);
+
+    const hl = document.createElement('div');
+    hl.className = 'row-highlight';
+    hl.dataset.rowId = row.id;
+    hl.style.top = (idx*38) + 'px';
+    hl.style.height = '38px';
+    const cc = CAT_COLORS[row.catKey] || CAT_COLORS['Internal'];
+    hl.style.background = (state.activeId === row.id) ? cc.light : 'transparent';
+    tlCanvas.appendChild(hl);
+
+    // Bar for tasks only
+    if (row.type === 'task') {
+      const bar = createBar(row, idx, cw, cc);
+      tlCanvas.appendChild(bar);
+    }
+  });
+}
+
+// ─── BAR CREATION ────────────────────────────────────────────────────────────
+function getBarGeometry(task, cw) {
+  if (isFree() && task.px != null) {
+    return { left: task.px, width: task.pw ?? (task.span * cw - 4) };
+  }
+  return { left: task.col * cw, width: task.span * cw - 4 };
+}
+
+function createBar(task, rowIdx, cw, cc) {
+  const bar = document.createElement('div');
+  bar.className = 'g-bar';
+  bar.dataset.id = task.id;
+
+  const geo = getBarGeometry(task, cw);
+  bar.style.left  = geo.left + 'px';
+  bar.style.width = geo.width + 'px';
+  bar.style.top   = (rowIdx * 38 + 6) + 'px';
+  bar.style.height = '26px';
+  bar.style.background = cc.bar;
+  bar.style.color = cc.text;
+
+  const lh = document.createElement('div');
+  lh.className = 'bar-handle left';
+  const rh = document.createElement('div');
+  rh.className = 'bar-handle right';
+
+  const label = document.createElement('span');
+  label.className = 'bar-label';
+  label.textContent = task.name;
+
+  bar.appendChild(lh);
+  bar.appendChild(label);
+  bar.appendChild(rh);
+
+  setupBarInteraction(bar, task, cw, lh, rh);
+  return bar;
+}
+
+// ─── BAR DRAG INTERACTION ────────────────────────────────────────────────────
+function setupBarInteraction(bar, task, cw, lhEl, rhEl) {
+  let dragging = false, mode = 'move';
+  let startX=0, startLeft=0, startWidth=0, startCol=0, startSpan=0;
+
+  function snapVal(px) {
+    if (isFree()) return px;
+    // Soft snap: round to nearest half-cell
+    const halfCW = cw * 0.5;
+    return Math.round(px / halfCW) * halfCW;
+  }
+
+  function begin(e, m) {
+    dragging = true; mode = m;
+    startX = e.clientX;
+    startLeft = parseFloat(bar.style.left);
+    startWidth = parseFloat(bar.style.width);
+    startCol = task.col; startSpan = task.span;
+    bar.classList.add('is-dragging');
+    state.activeId = task.id;
+    syncRowHighlights();
+    e.preventDefault(); e.stopPropagation();
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  function onMove(e) {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    const free = isFree();
+
+    if (mode === 'move') {
+      const rawLeft = Math.max(0, startLeft + dx);
+      const newLeft = free ? rawLeft : snapVal(rawLeft);
+      bar.style.left = newLeft + 'px';
+      if (free) { task.px = newLeft; task.pw = startWidth; }
+      else { task.col = Math.round(newLeft / cw); task.px = null; }
+
+    } else if (mode === 'right') {
+      const rawW = Math.max(cw*0.5, startWidth + dx);
+      const newW = free ? rawW : Math.max(cw * 0.5, snapVal(rawW));
+      bar.style.width = newW + 'px';
+      if (free) { task.pw = newW; task.px = startLeft; }
+      else { task.span = Math.max(1, Math.round(newW / cw)); task.pw = null; }
+
+    } else if (mode === 'left') {
+      const rawLeft = Math.max(0, startLeft + dx);
+      const rawW = Math.max(cw*0.5, startWidth - dx);
+      const newLeft = free ? rawLeft : snapVal(rawLeft);
+      const newW    = free ? rawW    : snapVal(rawW);
+      bar.style.left  = newLeft + 'px';
+      bar.style.width = newW + 'px';
+      if (free) { task.px = newLeft; task.pw = newW; }
+      else {
+        const col = Math.round(newLeft / cw);
+        const span = Math.max(1, Math.round(newW / cw));
+        task.col = col; task.span = span; task.px = null; task.pw = null;
+      }
+    }
+  }
+
+  function onUp() {
+    dragging = false;
+    bar.classList.remove('is-dragging');
+    // Final snap to grid if soft mode
+    if (!isFree()) {
+      const col = Math.round(parseFloat(bar.style.left) / cw);
+      const span = Math.max(1, Math.round(parseFloat(bar.style.width) / cw));
+      task.col = col; task.span = span;
+      bar.style.left = (col * cw) + 'px';
+      bar.style.width = (span * cw - 4) + 'px';
+    }
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+  }
+
+  lhEl.addEventListener('mousedown', e => begin(e, 'left'));
+  rhEl.addEventListener('mousedown', e => begin(e, 'right'));
+  bar.addEventListener('mousedown', e => {
+    if (e.target === lhEl || e.target === rhEl) return;
+    begin(e, 'move');
+  });
+}
+
+// ─── DRAW NEW BAR (click drag on empty canvas) ────────────────────────────────
+let newBarDrag = null;
+tlBody.addEventListener('mousedown', e => {
+  const target = e.target;
+  // only trigger on canvas background / grid lines / highlights
+  const isBackground = target === tlCanvas || target.classList.contains('grid-v')
+    || target.classList.contains('grid-h') || target.classList.contains('row-highlight');
+  if (!isBackground) return;
+
+  const rect = tlCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left + tlBody.scrollLeft;
+  const y = e.clientY - rect.top  + tlBody.scrollTop;
+  const cw = cellW();
+  const rows = flattenTree(tree);
+  const rowIdx = Math.floor(y / 38);
+  if (rowIdx < 0 || rowIdx >= rows.length) return;
+  const row = rows[rowIdx];
+  if (row.type !== 'task') return;
+
+  const col = Math.floor(x / cw);
+  const task = findNode(row.id);
+  task.col = col; task.span = 1; task.px = x; task.pw = 1;
+  state.activeId = task.id;
+
+  renderCanvas(); renderLeft();
+
+  const bar = tlCanvas.querySelector(`.g-bar[data-id="${task.id}"]`);
+  newBarDrag = { task, startX: e.clientX, startCol: col, cw, bar };
+  e.preventDefault();
+});
+
+document.addEventListener('mousemove', e => {
+  if (!newBarDrag) return;
+  const { task, startX, startCol, cw, bar } = newBarDrag;
+  if (!bar) return;
+  const dx = e.clientX - startX;
+  const deltaCol = Math.round(dx / cw);
+  if (deltaCol >= 0) {
+    task.col = startCol; task.span = Math.max(1, deltaCol+1);
+    task.px = startCol * cw;
+    task.pw = task.span * cw - 4;
+  } else {
+    task.col = startCol + deltaCol; task.span = Math.max(1, -deltaCol+1);
+    task.px = task.col * cw;
+    task.pw = task.span * cw - 4;
+  }
+  if (bar) {
+    bar.style.left  = (task.col * cw) + 'px';
+    bar.style.width = (task.span * cw - 4) + 'px';
+  }
+});
+
+document.addEventListener('mouseup', () => {
+  if (newBarDrag) { newBarDrag = null; }
+});
+
+// ─── SYNC HELPERS ────────────────────────────────────────────────────────────
+function syncRowHighlights() {
+  const rows = flattenTree(tree);
+  // Left panel
+  taskList.querySelectorAll('.tree-row').forEach(el => {
+    const id = parseInt(el.dataset.id);
+    el.classList.toggle('highlighted', id === state.activeId);
+  });
+  // Canvas
+  tlCanvas.querySelectorAll('.row-highlight').forEach(el => {
+    const id = parseInt(el.dataset.rowId);
+    const row = rows.find(r => r.id === id);
+    if (!row) return;
+    const cc = CAT_COLORS[row.catKey] || CAT_COLORS['Internal'];
+    el.style.background = (id === state.activeId) ? cc.light : 'transparent';
+  });
+}
+
+// Sync horizontal scroll
+tlBody.addEventListener('scroll', () => {
+  tlHeaderWrap.scrollLeft = tlBody.scrollLeft;
+});
+
+// ─── DATE RANGE INPUTS ───────────────────────────────────────────────────────
+const startDateInput = document.getElementById('start-date-input');
+const endDateInput = document.getElementById('end-date-input');
+const dateRangeGroup = document.getElementById('date-range-group');
+const dateRangeToggle = document.getElementById('date-range-toggle');
+const dateRangeLabel = document.getElementById('date-range-label');
+
+function dateToInputFormat(d) {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+// Initialize with current month range
+const today = new Date();
+const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+
+startDateInput.value = dateToInputFormat(firstDay);
+endDateInput.value = dateToInputFormat(lastDay);
+
+dateRangeToggle.addEventListener('click', () => {
+  state.enableDateRange = !state.enableDateRange;
+  dateRangeGroup.classList.toggle('visible', state.enableDateRange);
+  dateRangeToggle.classList.toggle('free-on', state.enableDateRange);
+  dateRangeLabel.textContent = state.enableDateRange ? 'With Date' : 'No Date';
+  
+  if (state.enableDateRange) {
+    state.startDate = startDateInput.value;
+    state.endDate = endDateInput.value;
+  } else {
+    state.startDate = null;
+    state.endDate = null;
+  }
+  render();
+});
+
+startDateInput.addEventListener('change', () => {
+  state.startDate = startDateInput.value || null;
+  render();
+});
+
+endDateInput.addEventListener('change', () => {
+  state.endDate = endDateInput.value || null;
+  render();
+});
+
+// ─── MODE TOGGLE ─────────────────────────────────────────────────────────────
+const modeToggle = document.getElementById('mode-toggle');
+const modeLabel  = document.getElementById('mode-label');
+modeToggle.addEventListener('click', () => {
+  state.freeMode = !state.freeMode;
+  updateModeUI();
+});
+
+function updateModeUI() {
+  const free = isFree();
+  modeToggle.classList.toggle('free-on', free);
+  modeLabel.textContent = free ? 'Free Move' : 'Soft Snap';
+}
+
+// ─── DATE FORMAT TOGGLE ──────────────────────────────────────────────────────
+const dateFormatToggle = document.getElementById('date-format-toggle');
+const dateFormatLabel  = document.getElementById('date-format-label');
+dateFormatToggle.addEventListener('click', () => {
+  state.abbreviateDates = !state.abbreviateDates;
+  updateDateFormatUI();
+  render();
+});
+
+function updateDateFormatUI() {
+  dateFormatToggle.classList.toggle('free-on', state.abbreviateDates);
+  dateFormatLabel.textContent = state.abbreviateDates ? 'Abbreviated' : 'Full Names';
+}
+
+// ─── SCALE BUTTONS ───────────────────────────────────────────────────────────
+document.querySelectorAll('[data-scale]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.scale = btn.dataset.scale;
+    document.querySelectorAll('[data-scale]').forEach(b => b.classList.toggle('active', b.dataset.scale === state.scale));
+    render();
+  });
+});
+
+// ─── ZOOM ────────────────────────────────────────────────────────────────────
+document.getElementById('btn-zoom-in').addEventListener('click', () => {
+  state.zoom = Math.min(3, +(state.zoom + 0.25).toFixed(2));
+  document.getElementById('zoom-label').textContent = Math.round(state.zoom*100) + '%';
+  render();
+});
+document.getElementById('btn-zoom-out').addEventListener('click', () => {
+  state.zoom = Math.max(0.4, +(state.zoom - 0.25).toFixed(2));
+  document.getElementById('zoom-label').textContent = Math.round(state.zoom*100) + '%';
+  render();
+});
+
+// ─── ADD CATEGORY ────────────────────────────────────────────────────────────
+document.getElementById('btn-add-category').addEventListener('click', () => {
+  const catKeys = Object.keys(CAT_COLORS);
+  const catKey = catKeys[Math.floor(Math.random() * catKeys.length)];
+  tree.push({ id:uid(), type:'category', name:'New Category', catKey, collapsed:false, children:[] });
+  render();
+});
+
+// ─── EXPORT ──────────────────────────────────────────────────────────────────
+function loadScript(src) {
+  return new Promise(res => {
+    if (document.querySelector(`script[src="${src}"]`)) { res(); return; }
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    document.head.appendChild(s);
+  });
+}
+
+document.getElementById('btn-export-png').addEventListener('click', async () => {
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  html2canvas(document.getElementById('app'), { scale: 2, useCORS: true, backgroundColor: '#F8F7F4' }).then(canvas => {
+    const a = document.createElement('a'); a.href = canvas.toDataURL('image/png');
+    a.download = 'gantt.png'; a.click();
+  });
+});
+
+document.getElementById('btn-export-pdf').addEventListener('click', async () => {
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  html2canvas(document.getElementById('app'), { scale: 2, useCORS: true, backgroundColor: '#F8F7F4' }).then(canvas => {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation:'landscape', unit:'px', format:[canvas.width/2, canvas.height/2] });
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width/2, canvas.height/2);
+    pdf.save('gantt.pdf');
+  });
+});
+
+// ─── MAIN RENDER ─────────────────────────────────────────────────────────────
+function render() {
+  renderHeader();
+  renderCanvas();
+  renderLeft();
+}
+
+render();
+</script>
+</body>
+</html>
